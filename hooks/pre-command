@@ -72,7 +72,7 @@ wait_for_warming() {
   fi
 
   if [[ ! -f "${marker}" ]]; then
-    echo "--- :aspect: Wait for runner cache warming to complete"
+    echo "--- Wait for runner cache warming to complete"
     log "Warming is still in progress — waiting..."
     local start elapsed
     start="$(date +%s)"
@@ -302,7 +302,7 @@ login_if_api_token() {
     return 0
   fi
 
-  echo "--- :aspect: Exchange ASPECT_API_TOKEN for a session JWT"
+  echo "--- Exchange ASPECT_API_TOKEN for a session JWT"
   local status=0
   printf '%s' "${ASPECT_API_TOKEN}" | aspect auth login --with-api-token || status=$?
   if [[ "${status}" -ne 0 ]]; then
@@ -367,9 +367,10 @@ run_bazelrc_task() {
   shift
   local -a extra=("$@")
 
-  local group status=0
+  local group cmdline status=0
   for group in setup ci; do
-    echo "--- :aspect: Generate the Bazel rc via \`aspect ${group} bazelrc ${extra[*]:-}\`"
+    cmdline="aspect ${group} bazelrc${extra[*]:+ ${extra[*]}}"
+    echo "--- Generate the Bazel rc via \`${cmdline}\`"
     status=0
     aspect "${group}" bazelrc ${extra[@]+"${extra[@]}"} || status=$?
     if [[ "${status}" -eq 0 ]]; then
@@ -378,7 +379,7 @@ run_bazelrc_task() {
       print_bazelrc "${ASPECT_HOME_BAZELRC}"
       return 0
     fi
-    log "\`aspect ${group} bazelrc ${extra[*]:-}\` is unavailable in this Aspect CLI (exit ${status})."
+    log "\`${cmdline}\` is unavailable in this Aspect CLI (exit ${status})."
   done
   return "${status}"
 }
@@ -445,7 +446,7 @@ aspect_setup_bazelrc() {
 # checkout), which is also where the step's later `bazel` calls run.
 rosetta_bazelrc() {
   command -v rosetta > /dev/null 2>&1 || return 127
-  echo "--- :aspect: Write ${SYSTEM_BAZELRC} via \`rosetta bazelrc\`"
+  echo "--- Write ${SYSTEM_BAZELRC} via \`rosetta bazelrc\`"
 
   if [[ ! -f .bazelversion ]]; then
     warn "No .bazelversion file in $(pwd). \`rosetta bazelrc\` resolves the Bazel version from .bazelversion and has no fallback, so it cannot generate a bazelrc here. Commit a .bazelversion to the repo (the same file Bazelisk reads), or apply this plugin only to steps whose working directory contains one."
@@ -546,7 +547,7 @@ generating_bazelrc() {
 setup_workflows_runner() {
   log "Detected Aspect Workflows runner (ASPECT_WORKFLOWS_RUNNER set)"
 
-  echo "--- :aspect: Workflows runner metadata"
+  echo "--- Workflows runner metadata"
   log_workflows_runner_metadata
 
   wait_for_warming
@@ -568,7 +569,7 @@ setup_workflows_runner() {
 setup_vanilla_agent() {
   log "Not an Aspect Workflows runner — setting up for the Aspect remote cache."
 
-  echo "--- :aspect: Install the Aspect CLI launcher and Bazelisk"
+  echo "--- Install the Aspect CLI launcher and Bazelisk"
   ensure_aspect || return 0
   ensure_bazel || true
 

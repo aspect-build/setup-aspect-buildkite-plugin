@@ -42,6 +42,10 @@ setup() {
   # prove the login ran and what it was given.
   ASPECT_STUB_TOKEN="$(mktemp -u)"
 
+  # Where the `aspect` stub saves the flags `setup bazelrc` was given, one per
+  # line in brackets, so a test can prove which ones reached the command line.
+  ASPECT_STUB_ARGS="$(mktemp)"
+
   # The vanilla-runner path installs the launcher and Bazelisk when they are
   # missing. Point that at a temp dir so it stays out of $HOME — every test that
   # takes this path stubs both binaries, so nothing here reaches the network.
@@ -51,7 +55,8 @@ setup() {
 
 teardown() {
   rm -rf "${BAZELRC_OUT}" "${STUB_BIN}" "${WORKSPACE_DIR}" "${FAKE_HOME}" \
-    "${ASPECT_STUB_RAN}" "${ASPECT_STUB_TOKEN}" "${ASPECT_SETUP_BIN_DIR}"
+    "${ASPECT_STUB_RAN}" "${ASPECT_STUB_TOKEN}" "${ASPECT_STUB_ARGS}" \
+    "${ASPECT_SETUP_BIN_DIR}"
 }
 
 # Run the hook from inside the fake workspace (CWD with a .bazelversion).
@@ -145,6 +150,7 @@ if [[ "\$1" == "setup" && "\$2" == "bazelrc" ]]; then
       *) echo "error: unexpected argument '\$arg'" >&2; exit 2 ;;
     esac
   done
+  printf '[%s]\n' "\${@:3}" > '${ASPECT_STUB_ARGS}'
   echo 'common --remote_cache=grpcs://cloud.aspect.build' > "\${HOME}/.bazelrc"
   touch '${ASPECT_STUB_RAN}'
   exit 0
@@ -250,7 +256,8 @@ EOF
   run_hook
 
   assert_success
-  assert_output --partial "aspect setup bazelrc --remote=exec --force"
+  assert_line "--- Generate the Bazel rc via \`aspect setup bazelrc --remote=exec --force\`"
+  assert_equal "$(cat "${ASPECT_STUB_ARGS}")" $'[--remote=exec]\n[--force]'
 }
 
 @test "passes a configured home straight through" {
@@ -261,7 +268,8 @@ EOF
   run_hook
 
   assert_success
-  assert_output --partial "aspect setup bazelrc --home=false"
+  assert_line "--- Generate the Bazel rc via \`aspect setup bazelrc --home=false\`"
+  assert_equal "$(cat "${ASPECT_STUB_ARGS}")" "[--home=false]"
 }
 
 @test "passes no rc flags when the plugin is unconfigured" {
@@ -491,6 +499,37 @@ EOF
   assert_output --partial "build --remote_cache=grpcs://example"
 }
 
+@test "prints plain section headers off a Workflows runner" {
+  export ASPECT_API_TOKEN="client_id:secret"
+  stub_cloud_aspect
+  stub_bazel
+
+  run_hook
+
+  assert_success
+  assert_line "--- Install the Aspect CLI launcher and Bazelisk"
+  assert_line "--- Exchange ASPECT_API_TOKEN for a session JWT"
+  # A bare run names the bare command, with no space before the closing backtick.
+  assert_line "--- Generate the Bazel rc via \`aspect setup bazelrc\`"
+  refute_output --partial ":aspect:"
+}
+
+@test "prints plain section headers on a Workflows runner" {
+  export ASPECT_WORKFLOWS_RUNNER=1
+  stub_old_aspect
+  stub_rosetta
+
+  run_hook
+
+  assert_success
+  assert_line "--- Workflows runner metadata"
+  assert_line "--- Generate the Bazel rc via \`aspect setup bazelrc\`"
+  assert_line "\`aspect setup bazelrc\` is unavailable in this Aspect CLI (exit 2)."
+  assert_line "--- Generate the Bazel rc via \`aspect ci bazelrc\`"
+  assert_line "--- Write ${BAZELRC_OUT} via \`rosetta bazelrc\`"
+  refute_output --partial ":aspect:"
+}
+
 @test "falls back to rosetta when aspect is absent" {
   export ASPECT_WORKFLOWS_RUNNER=1
   # No aspect on PATH; rosetta present.
@@ -530,6 +569,7 @@ EOF
   run_hook
 
   assert_success
+  assert_line "--- Wait for runner cache warming to complete"
   assert_output --partial "Warming is still in progress — waiting..."
   assert_output --partial "Warming completed after"
 
