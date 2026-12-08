@@ -1,11 +1,11 @@
 #!/bin/bash
 #
-# Shared helpers for the Aspect Workflows Buildkite plugin: logging and the
+# Shared helpers for the Setup Aspect Buildkite plugin: logging and the
 # runner-metadata table. Ported from the Workflows-runner branch of
-# aspect-build/setup-aspect (index.js). Sourced by hooks/environment.
+# aspect-build/setup-aspect (index.js). Sourced by hooks/pre-command.
 
 # Plain informational line on stdout. Callers wrap related output in Buildkite
-# log groups with `echo "--- :aspect: ..."` / `echo "+++ ..."` directly.
+# log groups with `echo "--- ..."` directly.
 log() {
   echo "$@"
 }
